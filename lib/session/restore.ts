@@ -65,6 +65,7 @@ export function validateAndRestoreSession(sessionData: unknown): Session | null 
   }
 
   const session: Session = {
+    routineName: typeof data.routineName === "string" ? data.routineName : undefined,
     snapshot: data.snapshot as Session["snapshot"],
     currentBlockIndex,
     state: state as SessionState,
