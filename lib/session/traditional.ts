@@ -69,6 +69,7 @@ export function createTraditionalSession(options: TraditionalSessionOptions): Se
 
   const session: Session = {
     snapshot,
+    traditionalConfig: blockOptions,
     currentBlockIndex: 0,
     state: "idle",
     timeRemaining: 0,

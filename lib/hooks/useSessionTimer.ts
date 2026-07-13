@@ -24,6 +24,8 @@ export interface UseSessionTimer {
   pause: () => void;
   resume: () => void;
   completeAndAdvance: () => void;
+  /** Ends the `transitioning` overlay and starts the next block ticking. */
+  confirmTransition: () => void;
 }
 
 /**
@@ -110,13 +112,7 @@ export function useSessionTimer(): UseSessionTimer {
   const handleNaturalEnd = useCallback(
     (current: Session) => {
       const { update, isSessionComplete } = handleBlockCompletion(current, false);
-      let next: Session = { ...current, ...update };
-
-      // Auto-advance surfaces as a brief `transitioning` state; move straight
-      // on to `running` so the next block's clock is already ticking.
-      if (next.state === "transitioning") {
-        next = { ...next, state: transitionState(next.state, "running") };
-      }
+      const next: Session = { ...current, ...update };
 
       if (current.config.soundEnabled) {
         playCompletionSound();
@@ -128,6 +124,25 @@ export function useSessionTimer(): UseSessionTimer {
     },
     [commit],
   );
+
+  // ── End of the auto-advance "next up" overlay ─────────────────────────────
+  // Re-reads storage first so that if another tab already advanced this
+  // session past `transitioning` (e.g. its own overlay finished first), this
+  // tab doesn't redundantly re-commit a fresh `expectedEndTime` (idempotency,
+  // section 10.15.5).
+  const confirmTransition = useCallback(() => {
+    if (!session || session.state !== "transitioning") return;
+    const stored = loadSession();
+    const current = stored ? validateAndRestoreSession(stored) : null;
+    if (!current || current.state !== "transitioning") return;
+
+    const now = getCurrentTimestamp();
+    commit({
+      ...current,
+      state: transitionState(current.state, "running"),
+      expectedEndTime: now + current.timeRemaining,
+    });
+  }, [session, commit]);
 
   // ── Per-second visual tick (running only) ────────────────────────────────
   useInterval(
@@ -175,7 +190,15 @@ export function useSessionTimer(): UseSessionTimer {
   }, [session, commit]);
 
   return useMemo(
-    () => ({ status, session, displayRemaining, pause, resume, completeAndAdvance }),
-    [status, session, displayRemaining, pause, resume, completeAndAdvance],
+    () => ({
+      status,
+      session,
+      displayRemaining,
+      pause,
+      resume,
+      completeAndAdvance,
+      confirmTransition,
+    }),
+    [status, session, displayRemaining, pause, resume, completeAndAdvance, confirmTransition],
   );
 }

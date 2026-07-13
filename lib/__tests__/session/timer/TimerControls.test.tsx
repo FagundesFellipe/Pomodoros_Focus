@@ -35,9 +35,11 @@ describe("TimerControls", () => {
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
-  it("shows Continue while waiting", () => {
-    setup({ state: "waiting" });
-    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+  it("shows Start Next Block while waiting and fires onResume", async () => {
+    const user = userEvent.setup();
+    const { onResume } = setup({ state: "waiting" });
+    await user.click(screen.getByRole("button", { name: "Start Next Block" }));
+    expect(onResume).toHaveBeenCalledTimes(1);
   });
 
   it("fires onComplete from the Complete & Advance button", async () => {

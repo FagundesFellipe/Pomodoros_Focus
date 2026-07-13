@@ -64,8 +64,15 @@ export function validateAndRestoreSession(sessionData: unknown): Session | null 
     timeRemaining = calculateTimeRemaining(expectedEndTime);
   }
 
+  const traditionalConfig =
+    data.traditionalConfig && typeof data.traditionalConfig === "object"
+      ? (data.traditionalConfig as Session["traditionalConfig"])
+      : undefined;
+
   const session: Session = {
     routineName: typeof data.routineName === "string" ? data.routineName : undefined,
+    routineId: typeof data.routineId === "string" ? data.routineId : undefined,
+    traditionalConfig,
     snapshot: data.snapshot as Session["snapshot"],
     currentBlockIndex,
     state: state as SessionState,
