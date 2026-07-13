@@ -70,6 +70,7 @@ export function createRunningSession(
   snapshot: readonly BlockSnapshot[],
   config: SessionConfig,
   now: number = Date.now(),
+  routineName?: string,
 ): Session {
   const first = snapshot[0];
   if (!first) {
@@ -77,6 +78,7 @@ export function createRunningSession(
   }
   const duration = blockDurationMs(first.hours, first.minutes);
   return {
+    routineName,
     snapshot,
     currentBlockIndex: 0,
     state: "running",

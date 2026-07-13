@@ -107,7 +107,12 @@ export default function PreparationScreen() {
   const createSession = useCallback(() => {
     if (!data) return;
     try {
-      const session = createRunningSession(data.snapshot, data.config);
+      const session = createRunningSession(
+        data.snapshot,
+        data.config,
+        undefined,
+        data.name,
+      );
       saveSession(session);
       syncRef.current?.postMessage("SESSION_UPDATED", session);
       // replace() so the back button doesn't return to the preparation screen.

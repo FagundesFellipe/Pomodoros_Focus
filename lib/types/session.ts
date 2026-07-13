@@ -23,6 +23,8 @@ export interface SessionConfig {
 }
 
 export interface Session {
+  /** Display name of the source routine (or "Traditional Mode"). */
+  routineName?: string;
   snapshot: readonly BlockSnapshot[];
   currentBlockIndex: number;
   state: SessionState;
