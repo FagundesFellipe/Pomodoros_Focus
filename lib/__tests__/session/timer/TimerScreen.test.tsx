@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import TimerScreen from "@/components/session/timer/TimerScreen";
@@ -7,18 +7,22 @@ import type { BlockSnapshot, Session } from "@/lib/types/session";
 import type { UseSessionTimer } from "@/lib/hooks/useSessionTimer";
 
 const mockReplace = vi.fn();
+const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({ replace: mockReplace, push: mockPush }),
 }));
 
 const mockClearSession = vi.fn();
+const mockSaveSession = vi.fn();
 vi.mock("@/lib/session/storage", () => ({
   clearSession: () => mockClearSession(),
+  saveSession: (session: Session) => mockSaveSession(session),
 }));
 
 const pause = vi.fn();
 const resume = vi.fn();
 const completeAndAdvance = vi.fn();
+const confirmTransition = vi.fn();
 
 let hookValue: UseSessionTimer;
 vi.mock("@/lib/hooks/useSessionTimer", () => ({
@@ -54,6 +58,7 @@ function base(overrides: Partial<UseSessionTimer> = {}): UseSessionTimer {
     pause,
     resume,
     completeAndAdvance,
+    confirmTransition,
     ...overrides,
   };
 }
@@ -127,8 +132,76 @@ describe("TimerScreen", () => {
     render(<TimerScreen />);
 
     expect(screen.getByText("Session complete")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /back to home/i }));
+    await user.click(screen.getByRole("button", { name: /home/i }));
     expect(mockClearSession).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/");
+  });
+
+  it("hides Run Again on completion when the session has no routine or Traditional origin", () => {
+    hookValue = base({
+      session: session({ state: "completed", currentBlockIndex: 1 }),
+    });
+    render(<TimerScreen />);
+    expect(screen.queryByRole("button", { name: /run again/i })).not.toBeInTheDocument();
+  });
+
+  it("Run Again for a routine session clears storage and navigates to prepare with routineId", async () => {
+    const user = userEvent.setup();
+    hookValue = base({
+      session: session({
+        state: "completed",
+        currentBlockIndex: 1,
+        routineId: "routine-123",
+      }),
+    });
+    render(<TimerScreen />);
+
+    await user.click(screen.getByRole("button", { name: /run again/i }));
+    expect(mockClearSession).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/prepare?routineId=routine-123");
+  });
+
+  it("Run Again for a Traditional Mode session stages a fresh session and navigates to prepare", async () => {
+    const user = userEvent.setup();
+    hookValue = base({
+      session: session({
+        state: "completed",
+        currentBlockIndex: 1,
+        routineName: "Traditional Mode",
+        traditionalConfig: {
+          focusDurationMinutes: 25,
+          restDurationMinutes: 5,
+          cycles: 1,
+        },
+      }),
+    });
+    render(<TimerScreen />);
+
+    await user.click(screen.getByRole("button", { name: /run again/i }));
+    expect(mockClearSession).toHaveBeenCalledTimes(1);
+    expect(mockSaveSession).toHaveBeenCalledTimes(1);
+    expect(mockSaveSession.mock.calls[0][0]).toMatchObject({ state: "idle" });
+    expect(mockPush).toHaveBeenCalledWith("/prepare");
+  });
+
+  it("shows the auto-advance transition overlay and confirms after the countdown", () => {
+    vi.useFakeTimers();
+    hookValue = base({ session: session({ state: "transitioning", currentBlockIndex: 1 }) });
+    render(<TimerScreen />);
+
+    expect(screen.getByText("Next up")).toBeInTheDocument();
+    expect(confirmTransition).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(confirmTransition).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

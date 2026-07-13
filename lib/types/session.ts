@@ -22,9 +22,20 @@ export interface SessionConfig {
   soundEnabled: boolean;
 }
 
+/** Original inputs behind a Traditional Mode session, kept for "Run Again". */
+export interface TraditionalSourceConfig {
+  focusDurationMinutes: number;
+  restDurationMinutes: number;
+  cycles: number;
+}
+
 export interface Session {
   /** Display name of the source routine (or "Traditional Mode"). */
   routineName?: string;
+  /** Present for routine-backed sessions; lets "Run Again" refetch the latest version. */
+  routineId?: string;
+  /** Present for Traditional Mode sessions; lets "Run Again" regenerate the same sequence. */
+  traditionalConfig?: TraditionalSourceConfig;
   snapshot: readonly BlockSnapshot[];
   currentBlockIndex: number;
   state: SessionState;

@@ -17,11 +17,14 @@ import PreparationSummary from "./PreparationSummary";
 import SessionReplacementModal from "./SessionReplacementModal";
 import CountdownOverlay from "./CountdownOverlay";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 
 interface PreparationData {
   name: string;
   snapshot: readonly BlockSnapshot[];
   config: SessionConfig;
+  routineId?: string;
+  traditionalConfig?: Session["traditionalConfig"];
 }
 
 /**
@@ -39,6 +42,9 @@ export default function PreparationScreen() {
   const [data, setData] = useState<PreparationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Defaults on; user can turn it off before starting (subtask 6, "Play sound
+  // on block completion").
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const [starting, setStarting] = useState(false);
   const [showCountdown, setShowCountdown] = useState(false);
@@ -72,7 +78,9 @@ export default function PreparationScreen() {
               autoAdvance: routine.autoAdvance,
               soundEnabled: true,
             },
+            routineId: routine.id,
           });
+          setSoundEnabled(true);
         } catch (err) {
           if (cancelled) return;
           setError(err instanceof Error ? err.message : "Failed to load routine.");
@@ -92,7 +100,9 @@ export default function PreparationScreen() {
           name: "Traditional Mode",
           snapshot: staged.snapshot,
           config: staged.config,
+          traditionalConfig: staged.traditionalConfig,
         });
+        setSoundEnabled(staged.config.soundEnabled);
       }
       setLoading(false);
     }
@@ -107,12 +117,16 @@ export default function PreparationScreen() {
   const createSession = useCallback(() => {
     if (!data) return;
     try {
-      const session = createRunningSession(
-        data.snapshot,
-        data.config,
-        undefined,
-        data.name,
-      );
+      const session = {
+        ...createRunningSession(
+          data.snapshot,
+          { ...data.config, soundEnabled },
+          undefined,
+          data.name,
+          data.routineId,
+        ),
+        traditionalConfig: data.traditionalConfig,
+      };
       saveSession(session);
       syncRef.current?.postMessage("SESSION_UPDATED", session);
       // replace() so the back button doesn't return to the preparation screen.
@@ -122,7 +136,7 @@ export default function PreparationScreen() {
       setStarting(false);
       setShowCountdown(false);
     }
-  }, [data, router]);
+  }, [data, router, soundEnabled]);
 
   // ── Start button ─────────────────────────────────────────────────────────
   const beginCountdown = useCallback(() => {
@@ -173,10 +187,14 @@ export default function PreparationScreen() {
       <PreparationSummary
         name={data.name}
         snapshot={data.snapshot}
-        config={data.config}
+        config={{ ...data.config, soundEnabled }}
       />
 
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-4">
+        <label className="flex items-center gap-3 text-sm">
+          <Switch checked={soundEnabled} onCheckedChange={setSoundEnabled} />
+          <span>Play sound on block completion</span>
+        </label>
         <Button size="lg" onClick={handleStart} disabled={starting}>
           {starting ? "Starting…" : "Start Session"}
         </Button>

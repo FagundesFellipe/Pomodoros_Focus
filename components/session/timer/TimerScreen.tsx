@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { useSessionTimer } from "@/lib/hooks/useSessionTimer";
-import { clearSession } from "@/lib/session/storage";
+import { clearSession, saveSession } from "@/lib/session/storage";
+import { formatTotalDuration, snapshotTotalMinutes } from "@/lib/session/prepare";
+import { createTraditionalSession } from "@/lib/session/traditional";
 import { Button } from "@/components/ui/button";
 
 import TimerBackground from "./TimerBackground";
@@ -14,6 +16,7 @@ import TimerControls from "./TimerControls";
 import ProgressIndicator from "./ProgressIndicator";
 import NextBlockPreview from "./NextBlockPreview";
 import CompletionScreen from "./CompletionScreen";
+import TransitionOverlay from "./TransitionOverlay";
 
 const DEFAULT_NAME = "Focus session";
 
@@ -24,12 +27,55 @@ const DEFAULT_NAME = "Focus session";
  */
 export default function TimerScreen() {
   const router = useRouter();
-  const { status, session, displayRemaining, pause, resume, completeAndAdvance } =
-    useSessionTimer();
+  const {
+    status,
+    session,
+    displayRemaining,
+    pause,
+    resume,
+    completeAndAdvance,
+    confirmTransition,
+  } = useSessionTimer();
+
+  const [runningAgain, setRunningAgain] = useState(false);
+  const [runAgainError, setRunAgainError] = useState<string | null>(null);
 
   const handleDismissComplete = useCallback(() => {
     clearSession();
   }, []);
+
+  const handleRunAgain = useCallback(() => {
+    if (!session) return;
+    setRunAgainError(null);
+    setRunningAgain(true);
+
+    if (session.routineId) {
+      clearSession();
+      router.push(`/prepare?routineId=${session.routineId}`);
+      return;
+    }
+
+    if (session.traditionalConfig) {
+      try {
+        const staged = createTraditionalSession({
+          ...session.traditionalConfig,
+          config: session.config,
+        });
+        clearSession();
+        saveSession(staged);
+        router.push("/prepare");
+      } catch (err) {
+        setRunAgainError(
+          err instanceof Error ? err.message : "Failed to restart session.",
+        );
+        setRunningAgain(false);
+      }
+      return;
+    }
+
+    setRunAgainError("This session can't be restarted.");
+    setRunningAgain(false);
+  }, [session, router]);
 
   if (status === "loading") {
     return (
@@ -60,6 +106,13 @@ export default function TimerScreen() {
           <CompletionScreen
             routineName={routineName}
             blockCount={session.snapshot.length}
+            totalDurationLabel={formatTotalDuration(
+              snapshotTotalMinutes(session.snapshot),
+            )}
+            canRunAgain={Boolean(session.routineId || session.traditionalConfig)}
+            runningAgain={runningAgain}
+            runAgainError={runAgainError}
+            onRunAgain={handleRunAgain}
             onDismiss={handleDismissComplete}
           />
         </div>
@@ -93,6 +146,10 @@ export default function TimerScreen() {
           <NextBlockPreview block={nextBlock} />
         </div>
       </div>
+
+      {session.state === "transitioning" && (
+        <TransitionOverlay nextBlock={currentBlock} onComplete={confirmTransition} />
+      )}
     </TimerBackground>
   );
 }

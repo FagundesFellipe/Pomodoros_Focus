@@ -114,7 +114,7 @@ describe("useSessionTimer", () => {
     expect(loadSession()?.currentBlockIndex).toBe(1); // persisted
   });
 
-  it("auto-advances and plays sound on natural block end", () => {
+  it("enters transitioning and plays sound on natural block end when auto-advance is on", () => {
     seed({ expectedEndTime: T0 + 2000, config: { autoAdvance: true, soundEnabled: true } });
     const { result } = renderHook(() => useSessionTimer());
 
@@ -123,8 +123,38 @@ describe("useSessionTimer", () => {
     });
 
     expect(result.current.session?.currentBlockIndex).toBe(1);
-    expect(result.current.session?.state).toBe("running");
+    expect(result.current.session?.state).toBe("transitioning");
     expect(playCompletionSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirmTransition starts the next block running with a fresh expectedEndTime", () => {
+    seed({ expectedEndTime: T0 + 2000, config: { autoAdvance: true, soundEnabled: false } });
+    const { result } = renderHook(() => useSessionTimer());
+
+    act(() => {
+      vi.advanceTimersByTime(2000); // natural end → transitioning
+    });
+    expect(result.current.session?.state).toBe("transitioning");
+
+    act(() => {
+      vi.advanceTimersByTime(3000); // the 3s "next up" overlay
+    });
+    act(() => result.current.confirmTransition());
+
+    expect(result.current.session?.state).toBe("running");
+    // Next block is 1 minute; expectedEndTime is recomputed from *now*, not
+    // from when the block was queued (avoids losing the overlay's 3s).
+    expect(result.current.session?.expectedEndTime).toBe(T0 + 2000 + 3000 + 60_000);
+  });
+
+  it("confirmTransition is a no-op when the session isn't transitioning", () => {
+    seed({ state: "running" });
+    const { result } = renderHook(() => useSessionTimer());
+    const before = result.current.session;
+
+    act(() => result.current.confirmTransition());
+
+    expect(result.current.session).toBe(before);
   });
 
   it("goes to waiting on natural end when auto-advance is off", () => {

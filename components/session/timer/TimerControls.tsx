@@ -23,6 +23,7 @@ export default function TimerControls({
   onComplete,
 }: TimerControlsProps) {
   const isRunning = state === "running";
+  const isWaiting = state === "waiting";
 
   return (
     <div className="flex items-center justify-center gap-3">
@@ -32,7 +33,7 @@ export default function TimerControls({
         </Button>
       ) : (
         <Button size="lg" onClick={onResume}>
-          Continue
+          {isWaiting ? "Start Next Block" : "Continue"}
         </Button>
       )}
       <Button size="lg" variant="secondary" onClick={onComplete}>
